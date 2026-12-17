@@ -30,7 +30,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Detect pom.xml
+        id: detect
+        run: |
+          if [ -f "services/${{ matrix.service }}/pom.xml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up JDK 21
+        if: steps.detect.outputs.exists == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: "21"
@@ -38,6 +48,7 @@ jobs:
           cache: maven
 
       - name: Cache OWASP Dependency Check
+        if: steps.detect.outputs.exists == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
@@ -46,6 +57,7 @@ jobs:
             ${{ runner.os }}-owasp-
 
       - name: Verify
+        if: steps.detect.outputs.exists == 'true'
         working-directory: services/${{ matrix.service }}
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
