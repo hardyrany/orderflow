@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+    <suppress>
+        <notes><![CDATA[
+            False positive for Spring Boot DevTools.
+            CVE-2022-31691 affects Spring Tools 4 / STS and
+            Spring VS Code extensions, not Spring Boot DevTools.
+        ]]></notes>
+
+        <gav regex="true">
+            ^org\.springframework\.boot:spring-boot-devtools:.*$
+        </gav>
+
+        <cve>CVE-2022-31691</cve>
+    </suppress>
+
+</suppressions>
