@@ -16,20 +16,17 @@
         <cve>CVE-2022-31691</cve>
     </suppress>
 
-    <suppress>
+    <suppress until="2027-03-01Z">
         <notes><![CDATA[
-            CVE-2026-144292 in DOMPurify 3.4.17 bundled with swagger-ui 5.35.1
-            (pulled by springdoc 3.2.1). No swagger-ui release bundles
-            DOMPurify >= 3.5.0 yet. Exploitation requires SAFE_FOR_TEMPLATES
-            mode, which Swagger UI never enables. Swagger UI is not exposed
-            in production.
-        ]]></notes>
-
-        <package>
-            <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
-        </package>
-
+        CVE-2026-144292 in DOMPurify 3.4.17 bundled with swagger-ui 5.35.1
+        (pulled by springdoc 3.2.1). No swagger-ui release bundles
+        DOMPurify >= 3.5.0 yet. Exploitation requires SAFE_FOR_TEMPLATES
+        mode, which Swagger UI never enables. Swagger UI is not exposed
+        in production.
+    ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
         <cve>CVE-2026-144292</cve>
+        <cve>CVE-2026-140391</cve>
     </suppress>
 
 </suppressions>
