@@ -1,4 +1,4 @@
-name: OrderFlow CI
+name: OrderFlow CI Backend
 
 on:
   push:
@@ -19,6 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         service:
+          - auth-service
           - customer-service
           - product-service
           - order-service

@@ -1,11 +1,7 @@
-name: OrderFlow CD
+name: OrderFlow CD Backend
 
 on:
-  workflow_run:
-    workflows:
-      - OrderFlow CI
-    types:
-      - completed
+  push:
     branches:
       - main
 
@@ -16,12 +12,12 @@ permissions:
 jobs:
   build-and-push:
     name: Build ${{ matrix.service }}
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         service:
+          - auth-service
           - customer-service
           - product-service
           - order-service
@@ -32,8 +28,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Detect Dockerfile
         id: detect
@@ -60,5 +54,5 @@ jobs:
           file: ./services/${{ matrix.service }}/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/orderflow/${{ matrix.service }}:${{ github.event.workflow_run.head_sha }}
+            ghcr.io/${{ github.repository_owner }}/orderflow/${{ matrix.service }}:${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/orderflow/${{ matrix.service }}:latest
