@@ -1,0 +1,35 @@
+[project]
+name = "orderflow-ai-service"
+version = "0.1.0"
+description = "OrderFlow AI Service"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "confluent-kafka>=2.6",
+    "scikit-learn>=1.5",
+    "joblib>=1.4",
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "langchain>=0.3",
+    "langchain-openai>=0.2",
+    "langchain-postgres>=0.0.12",
+    "prometheus-client>=0.21",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24", "httpx>=0.27"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
