@@ -6,7 +6,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.kafka.ConfluentKafkaContainer;
 
 @Testcontainers
 @SpringBootTest
@@ -18,7 +18,7 @@ class CustomerServiceApplicationTests {
 
     @Container
     @ServiceConnection
-    static KafkaContainer kafka = new KafkaContainer("confluentinc/cp-kafka:7.6.0");
+    static ConfluentKafkaContainer kafka = new ConfluentKafkaContainer("confluentinc/cp-kafka:7.6.0");
 
     @Test
     void contextLoads() {
