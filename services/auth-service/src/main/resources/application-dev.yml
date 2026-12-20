@@ -1,0 +1,22 @@
+spring:
+    datasource:
+        url: ${AUTH_DB_URL:jdbc:postgresql://172.25.5.67:5433/auth_db}
+        username: ${POSTGRES_USER:admin}
+        password: ${POSTGRES_PASSWORD:admin123}
+        driver-class-name: org.postgresql.Driver
+
+    jpa:
+        hibernate:
+            ddl-auto: validate
+        open-in-view: false
+
+    flyway:
+        enabled: true
+
+    data:
+        redis:
+            host: ${REDIS_HOST:172.25.5.67}
+            port: ${REDIS_PORT:6379}
+
+    kafka:
+        bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:172.25.5.67:9092}
