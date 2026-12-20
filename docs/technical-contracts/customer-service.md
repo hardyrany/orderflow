@@ -2,50 +2,47 @@
 
 ## Responsibility
 
-Owns customer identity and authentication. Issues JWTs. Manages customer
-registration, login, profile and password changes. First service in the
-construction order (Phase 8).
+Owns customer profile and personal data. Validates JWT issued by auth-service.
+Manages customer ownership and publishes customer.* events. Does NOT issue JWT
+or manage credentials/Redis.
 
 ## Bounded Context
 
-- Customers and credentials
-- Authentication (BCrypt) and JWT issuance
-- Roles (RBAC) and customer ownership
+- Customer profile (personal data)
+- Ownership checks
+- Customer events
 
 ## Domain Scope (initial)
 
-- Customer: id (UUID), email, passwordHash, roles, mustChangePassword,
-  createdAt, updatedAt
-- Role: CUSTOMER, ADMIN
+- Customer: id (UUID), email, fullName, phone, createdAt, updatedAt
+- Roles are owned by auth-service
 
 ## API Scope (/api/v1)
 
-- POST /auth/register — customer registration
-- POST /auth/login — BCrypt verify + JWT
-- GET /customers/me — current customer profile
-- POST /customers/change-password — always targets token user
-- Admin bootstrap (ADMIN_EMAIL / ADMIN_PASSWORD via env vars,
-  mustChangePassword=true)
+- GET /customers/me — current customer profile (JWT required)
+- PUT /customers/me — update profile (ownership)
+- GET /customers/{id} — ADMIN only
+- DELETE /customers/me — optional
 
 ## Persistence
 
 - Database: customer_db (PostgreSQL, host port 15432)
 - Flyway migrations
-- Tables: customers, customer_roles (or roles column)
-- Bootstrap admin seeded via migration/config using env vars
+- Tables: customers
 
 ## Messaging
 
-- No Kafka events in the initial scope.
-- Kafka dependencies are included in the baseline POM for future event
-  publishing/consumption (spring-boot-starter-kafka and its test starter).
+Publishes (Kafka, envelope ADR-005):
+
+- customer.created
+- customer.updated
+Kafka dependencies kept in the baseline POM.
 
 ## Security
 
-- JWT issued by this service (`iss=orderflow`, sub=customerId, roles, iat, exp)
-- Password hashing with BCrypt
+- Validates JWT issued by auth-service (OAuth2 Resource Server)
 - RBAC via @PreAuthorize
-- Ownership checks for /customers/me and change-password
+- Ownership validated separately (customer can only access own data)
 - JWT secret via environment variable
 
 ## Observability
@@ -56,39 +53,34 @@ construction order (Phase 8).
 
 ## Maven Dependencies
 
-- Spring Boot Web MVC
-- Validation
-- Actuator
-- DevTools (runtime, optional)
-- Spring Dotenv (springboot4-dotenv + spring-dotenv-bom)
-- SpringDoc OpenAPI 3.1.1
+- Spring Boot Web MVC, Validation, Actuator, DevTools, Dotenv
+- SpringDoc OpenAPI 3.2.1
 - Data JPA + PostgreSQL driver
 - Flyway + Flyway PostgreSQL
 - Spring Security
 - OAuth2 Resource Server
-- `JJWT` 0.12.6 (api, impl, jackson)
-- Kafka (spring-boot-starter-kafka)
+- Kafka
 - Micrometer Prometheus
-- Tests: Boot 4 test starters (actuator, data-jpa, flyway, validation,
-  `webmvc`, kafka), spring-boot-testcontainers, testcontainers-postgresql,
-  testcontainers-junit-jupiter
-- Build: OWASP Dependency-Check 13.0.0 (+ suppression file)
+- Tests: Boot 4 test starters, Testcontainers (core, PostgreSQL, Kafka, JUnit Jupiter)
+- Build: OWASP Dependency-Check (+ suppression file)
+- Note: JJWT not required (token validation delegated to auth-service)
 
 ## Ports and Profiles
 
 - Internal port 8081
-- Profiles: application.yml, -dev, -test, -docker
+- Profiles: application.yml, application-dev.yml, application-test.yml,
+  application-docker.yml
 
 ## Definition of Ready
 
-- [x] responsibility and bounded context
-- [x] initial domain and data model
-- [x] endpoints (/api/v1)
-- [x] Flyway migrations planned
-- [x] Maven dependencies and compatible versions
-- [x] port and database
-- [x] communication (HTTP only; Kafka dependencies in baseline)
-- [x] security (JWT issuer, RBAC, ownership)
-- [x] observability
-- [x] Docker baseline
-- [x] test strategy
+[x] responsibility and bounded context
+[x] initial domain and data model
+[x] endpoints (/api/v1)
+[x] Flyway migrations planned
+[x] dependencies and compatible versions
+[x] port and database (customer_db)
+[x] communication (HTTP + Kafka customer.*)
+[x] security (JWT validation, RBAC, ownership)
+[x] observability
+[x] Docker baseline
+[x] test strategy
