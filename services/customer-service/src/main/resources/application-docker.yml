@@ -1,0 +1,17 @@
+spring:
+    datasource:
+        url: ${CUSTOMER_DB_URL:jdbc:postgresql://customer-db:5432/customer_db}
+        username: ${POSTGRES_USER:orderflow}
+        password: ${POSTGRES_PASSWORD:orderflow}
+        driver-class-name: org.postgresql.Driver
+
+    jpa:
+        hibernate:
+            ddl-auto: validate
+        open-in-view: false
+
+    flyway:
+        enabled: true
+
+    kafka:
+        bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
