@@ -7,8 +7,6 @@ on:
       - "services/ai-service/**"
   pull_request:
     branches: [main, develop]
-    paths:
-      - "services/ai-service/**"
   schedule:
     - cron: "0 8 * * 1"
 
