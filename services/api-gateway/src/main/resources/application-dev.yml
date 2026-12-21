@@ -1,0 +1,34 @@
+spring:
+    cloud:
+        gateway:
+            server:
+                webflux:
+                    routes:
+                        - id: auth-service
+                          uri: http://172.25.5.67:8086
+                          predicates:
+                              - Path=/api/v1/auth/**
+                        - id: customer-service
+                          uri: http://172.25.5.67:8081
+                          predicates:
+                              - Path=/api/v1/customers/**
+                        - id: product-service
+                          uri: http://172.25.5.67:8082
+                          predicates:
+                              - Path=/api/v1/products/**
+                        - id: order-service
+                          uri: http://172.25.5.67:8083
+                          predicates:
+                              - Path=/api/v1/orders/**
+                        - id: payment-service
+                          uri: http://172.25.5.67:8084
+                          predicates:
+                              - Path=/api/v1/payments/**
+                        - id: notification-service
+                          uri: http://172.25.5.67:8085
+                          predicates:
+                              - Path=/api/v1/notifications/**
+                        - id: ai-service
+                          uri: http://172.25.5.67:8090
+                          predicates:
+                              - Path=/api/v1/ai/**
