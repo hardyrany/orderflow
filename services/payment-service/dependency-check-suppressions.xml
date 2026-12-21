@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+    <suppress>
+        <notes><![CDATA[
+            False positive for Spring Boot DevTools.
+            CVE-2022-31691 affects Spring Tools 4 / STS and
+            Spring VS Code extensions, not Spring Boot DevTools.
+        ]]></notes>
+
+        <gav regex="true">
+            ^org\.springframework\.boot:spring-boot-devtools:.*$
+        </gav>
+
+        <cve>CVE-2022-31691</cve>
+    </suppress>
+
+    <suppress until="2027-03-01Z">
+        <notes><![CDATA[
+            CVE-2026-144292 and CVE-2026-140391 in DOMPurify 3.4.17 bundled with
+            swagger-ui (pulled by springdoc 3.2.1). No swagger-ui release bundles
+            DOMPurify >= 3.5.0 yet. Swagger UI is not exposed in production.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+        <cve>CVE-2026-140391</cve>
+    </suppress>
+
+</suppressions>
