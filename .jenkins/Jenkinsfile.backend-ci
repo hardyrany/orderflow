@@ -62,8 +62,11 @@ pipeline {
                                     sh """
                                         docker run --rm \
                                             --user 1000:1000 \
+                                            --group-add 1001 \
                                             --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/var/jenkins_home/workspace \
+                                            --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
                                             --workdir "${env.WORKSPACE}/${servicePath}" \
+                                            --env HOME=/tmp \
                                             --env NVD_API_KEY \
                                             ${env.MAVEN_IMAGE} \
                                             sh -c 'chmod +x mvnw && ./mvnw clean verify'
