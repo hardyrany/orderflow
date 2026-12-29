@@ -19,6 +19,7 @@ pipeline {
         MAVEN_IMAGE = 'maven:3.9.16-eclipse-temurin-21'
         NVD_CREDENTIAL_ID = 'nvd-api-key'
         WORKSPACE_VOLUME = 'jenkins_workspace'
+        MAVEN_CACHE_VOLUME = 'jenkins_maven_cache'
     }
 
     stages {
@@ -64,6 +65,7 @@ pipeline {
                                             --user 1000:1000 \
                                             --group-add 1001 \
                                             --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/var/jenkins_home/workspace \
+                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/root/.m2 \
                                             --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
                                             --workdir "${env.WORKSPACE}/${servicePath}" \
                                             --env HOME=/tmp \
