@@ -65,13 +65,13 @@ pipeline {
                                             --user 1000:1000 \
                                             --group-add 1001 \
                                             --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/var/jenkins_home/workspace \
-                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/root/.m2 \
+                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/cache \
                                             --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
                                             --workdir "${env.WORKSPACE}/${servicePath}" \
-                                            --env HOME=/tmp \
+                                            --env HOME=/cache/home \
                                             --env NVD_API_KEY \
                                             ${env.MAVEN_IMAGE} \
-                                            sh -c 'chmod +x mvnw && ./mvnw clean verify'
+                                            sh -c 'mkdir -p /cache/home /cache/maven/repository /cache/owasp/data && chmod +x mvnw && ./mvnw -Dmaven.repo.local=/cache/maven/repository -DdataDirectory=/cache/owasp/data clean verify'
                                     """
                                 } catch (Exception e) {
                                     echo "FAILED: ${service}"
