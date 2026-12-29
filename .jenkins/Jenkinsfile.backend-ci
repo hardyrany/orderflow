@@ -1,0 +1,113 @@
+
+pipeline {
+    agent any
+
+    triggers {
+        cron('0 8 * * 1')
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(
+            numToKeepStr: '20'
+        ))
+    }
+
+    environment {
+        MAVEN_IMAGE = 'maven:3.9.16-eclipse-temurin-21'
+        NVD_CREDENTIAL_ID = 'nvd-api-key'
+        WORKSPACE_VOLUME = 'jenkins_workspace'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Backend CI') {
+            steps {
+                script {
+                    def services = [
+                        'auth-service',
+                        'customer-service',
+                        'product-service',
+                        'order-service',
+                        'payment-service',
+                        'notification-service',
+                        'api-gateway'
+                    ]
+
+                    def failures = []
+
+                    withCredentials([
+                        string(
+                            credentialsId: env.NVD_CREDENTIAL_ID,
+                            variable: 'NVD_API_KEY'
+                        )
+                    ]) {
+                        for (service in services) {
+                            def servicePath = "services/${service}"
+
+                            if (!fileExists("${servicePath}/pom.xml")) {
+                                echo "SKIP: ${service} - pom.xml not found"
+                                continue
+                            }
+
+                            stage("Build ${service}") {
+                                try {
+                                    sh """
+                                        docker run --rm \
+                                            --user 1000:1000 \
+                                            --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/var/jenkins_home/workspace \
+                                            --workdir "${env.WORKSPACE}/${servicePath}" \
+                                            --env NVD_API_KEY \
+                                            ${env.MAVEN_IMAGE} \
+                                            sh -c 'chmod +x mvnw && ./mvnw clean verify'
+                                    """
+                                } catch (Exception e) {
+                                    echo "FAILED: ${service}"
+                                    echo "Error: ${e.getMessage()}"
+                                    failures.add(service)
+                                } finally {
+                                    junit(
+                                        testResults: "${servicePath}/target/surefire-reports/*.xml",
+                                        allowEmptyResults: true
+                                    )
+
+                                    archiveArtifacts(
+                                        artifacts: "${servicePath}/target/dependency-check-report.html",
+                                        allowEmptyArchive: true
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (failures) {
+                        error(
+                            "Backend CI failed for: ${failures.join(', ')}"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'All backend services passed CI.'
+        }
+
+        failure {
+            echo 'Backend CI failed. Check the individual service stages.'
+        }
+
+        always {
+            echo 'Backend CI execution finished.'
+        }
+    }
+}
