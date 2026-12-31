@@ -1,0 +1,24 @@
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    container_name: orderflow-jenkins
+    ports:
+      - "18080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+      - jenkins-m2:/var/jenkins_home/.m2
+      - jenkins-pip-cache:/var/jenkins_home/.cache/pip
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - jenkins-net
+    restart: unless-stopped
+
+volumes:
+  jenkins-data:
+  jenkins-m2:
+  jenkins-pip-cache:
+
+networks:
+  jenkins-net:
+    driver: bridge

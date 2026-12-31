@@ -1,0 +1,64 @@
+pipeline {
+    agent any
+
+    triggers {
+        branch 'main'
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(
+            numToKeepStr: '20'
+        ))
+    }
+
+    environment {
+        REGISTRY = 'ghcr.io'
+        IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
+        GHCR_CREDENTIAL_ID = 'ghcr-token'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build and push ai-service image') {
+            steps {
+                script {
+                    def servicePath = 'services/ai-service'
+
+                    if (!fileExists("${servicePath}/Dockerfile")) {
+                        error("SKIP: Dockerfile not found in ${servicePath}")
+                    }
+
+                    docker.withRegistry("https://${env.REGISTRY}", env.GHCR_CREDENTIAL_ID) {
+                        def image = docker.build(
+                            "${env.IMAGE_PREFIX}/ai-service:${env.GIT_COMMIT}",
+                            "--file ${servicePath}/Dockerfile ${servicePath}"
+                        )
+
+                        image.push("${env.GIT_COMMIT}")
+                        image.push("latest")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'AI service image built and pushed.'
+        }
+        failure {
+            echo 'AI service CD failed.'
+        }
+        always {
+            echo 'AI service CD execution finished.'
+        }
+    }
+}
