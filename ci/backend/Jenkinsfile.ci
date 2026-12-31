@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -16,10 +15,10 @@ pipeline {
     }
 
     environment {
-        MAVEN_IMAGE = 'maven:3.9.16-eclipse-temurin-21'
+        MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21'
         NVD_CREDENTIAL_ID = 'nvd-api-key'
-        WORKSPACE_VOLUME = 'jenkins_workspace'
-        MAVEN_CACHE_VOLUME = 'jenkins_maven_cache'
+        MAVEN_CACHE_VOLUME = 'jenkins-m2'
+        PIP_CACHE_VOLUME = 'jenkins-pip-cache'
     }
 
     stages {
@@ -64,14 +63,13 @@ pipeline {
                                         docker run --rm \
                                             --user 1000:1000 \
                                             --group-add 1001 \
-                                            --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/var/jenkins_home/workspace \
-                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/cache \
-                                            --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
-                                            --workdir "${env.WORKSPACE}/${servicePath}" \
-                                            --env HOME=/cache/home \
+                                            --mount type=bind,source=${env.WORKSPACE},target=/workspace \
+                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
+                                            --workdir /workspace/${servicePath} \
+                                            --env HOME=/tmp \
                                             --env NVD_API_KEY \
                                             ${env.MAVEN_IMAGE} \
-                                            sh -c 'mkdir -p /cache/home /cache/maven/repository /cache/owasp/data && chmod +x mvnw && ./mvnw -Dmaven.repo.local=/cache/maven/repository -DdataDirectory=/cache/owasp/data clean verify'
+                                            sh -c 'chmod +x mvnw && ./mvnw -Dmaven.repo.local=/tmp/.m2 clean verify'
                                     """
                                 } catch (Exception e) {
                                     echo "FAILED: ${service}"
