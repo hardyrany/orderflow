@@ -18,4 +18,6 @@ RUN apt-get update && \
 ARG DOCKER_GID=1001
 RUN groupadd -f -g ${DOCKER_GID} docker && usermod -aG docker jenkins
 
+RUN mkdir -p /workspace && chown -R jenkins:jenkins /workspace
+
 USER jenkins
