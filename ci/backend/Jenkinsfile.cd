@@ -1,0 +1,91 @@
+pipeline {
+    agent any
+
+    triggers {
+        branch 'main'
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(
+            numToKeepStr: '20'
+        ))
+    }
+
+    environment {
+        REGISTRY = 'ghcr.io'
+        IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
+        GHCR_CREDENTIAL_ID = 'ghcr-token'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build and push images') {
+            steps {
+                script {
+                    def services = [
+                        'auth-service',
+                        'customer-service',
+                        'product-service',
+                        'order-service',
+                        'payment-service',
+                        'notification-service',
+                        'api-gateway'
+                    ]
+
+                    def failures = []
+
+                    docker.withRegistry("https://${env.REGISTRY}", env.GHCR_CREDENTIAL_ID) {
+                        for (service in services) {
+                            def servicePath = "services/${service}"
+
+                            if (!fileExists("${servicePath}/Dockerfile")) {
+                                echo "SKIP: ${service} - Dockerfile not found"
+                                continue
+                            }
+
+                            stage("Build ${service}") {
+                                try {
+                                    def image = docker.build(
+                                        "${env.IMAGE_PREFIX}/${service}:${env.GIT_COMMIT}",
+                                        "--file ${servicePath}/Dockerfile ${servicePath}"
+                                    )
+
+                                    image.push("${env.GIT_COMMIT}")
+                                    image.push("latest")
+                                } catch (Exception e) {
+                                    echo "FAILED: ${service}"
+                                    echo "Error: ${e.getMessage()}"
+                                    failures.add(service)
+                                }
+                            }
+                        }
+                    }
+
+                    if (failures) {
+                        error("Backend CD failed for: ${failures.join(', ')}")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'All backend images built and pushed.'
+        }
+        failure {
+            echo 'Backend CD failed. Check individual service stages.'
+        }
+        always {
+            echo 'Backend CD execution finished.'
+        }
+    }
+}
