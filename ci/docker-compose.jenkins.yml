@@ -1,6 +1,9 @@
 services:
   jenkins:
-    image: jenkins/jenkins:lts-jdk21
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    image: orderflow-jenkins:local
     container_name: orderflow-jenkins
     ports:
       - "18080:8080"
