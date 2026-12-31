@@ -12,6 +12,7 @@ services:
       - "50000:50000"
     volumes:
       - jenkins-data:/var/jenkins_home
+      - jenkins-workspace:/workspace
       - jenkins-m2:/var/jenkins_home/.m2
       - jenkins-pip-cache:/var/jenkins_home/.cache/pip
       - /var/run/docker.sock:/var/run/docker.sock
@@ -21,6 +22,7 @@ services:
 
 volumes:
   jenkins-data:
+  jenkins-workspace:
   jenkins-m2:
   jenkins-pip-cache:
 
