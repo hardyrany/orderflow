@@ -15,4 +15,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends docker-ce-cli && \
     rm -rf /var/lib/apt/lists/*
 
+ARG DOCKER_GID=1001
+RUN groupadd -f -g ${DOCKER_GID} docker && usermod -aG docker jenkins
+
 USER jenkins

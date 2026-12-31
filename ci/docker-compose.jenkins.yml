@@ -3,6 +3,8 @@ services:
     build:
       context: ./jenkins
       dockerfile: Dockerfile
+      args:
+        DOCKER_GID: "1001"
     image: orderflow-jenkins:local
     container_name: orderflow-jenkins
     ports:
