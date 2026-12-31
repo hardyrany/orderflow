@@ -1,12 +1,18 @@
 services:
   jenkins:
-    image: jenkins/jenkins:lts-jdk21
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+      args:
+        DOCKER_GID: "1001"
+    image: orderflow-jenkins:local
     container_name: orderflow-jenkins
     ports:
       - "18080:8080"
       - "50000:50000"
     volumes:
       - jenkins-data:/var/jenkins_home
+      - jenkins-workspace:/workspace
       - jenkins-m2:/var/jenkins_home/.m2
       - jenkins-pip-cache:/var/jenkins_home/.cache/pip
       - /var/run/docker.sock:/var/run/docker.sock
@@ -16,6 +22,7 @@ services:
 
 volumes:
   jenkins-data:
+  jenkins-workspace:
   jenkins-m2:
   jenkins-pip-cache:
 
