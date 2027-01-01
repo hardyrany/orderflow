@@ -18,4 +18,9 @@ RUN apt-get update && \
 ARG DOCKER_GID=1001
 RUN groupadd -f -g ${DOCKER_GID} docker && usermod -aG docker jenkins
 
+RUN mkdir -p /workspace && chown -R jenkins:jenkins /workspace
+
+ENV TMPDIR=/var/jenkins_home/tmp
+RUN mkdir -p /var/jenkins_home/tmp && chown -R jenkins:jenkins /var/jenkins_home/tmp
+
 USER jenkins
