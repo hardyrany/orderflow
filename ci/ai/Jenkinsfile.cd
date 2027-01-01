@@ -1,8 +1,9 @@
 pipeline {
-    agent any
-
-    triggers {
-        branch 'main'
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
     }
 
     options {
@@ -18,16 +19,23 @@ pipeline {
         REGISTRY = 'ghcr.io'
         IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
         GHCR_CREDENTIAL_ID = 'ghcr-token'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
     }
 
     stages {
         stage('Checkout') {
+            when {
+                branch 'main'
+            }
             steps {
                 checkout scm
             }
         }
 
         stage('Build and push ai-service image') {
+            when {
+                branch 'main'
+            }
             steps {
                 script {
                     def servicePath = 'services/ai-service'
@@ -43,7 +51,7 @@ pipeline {
                         )
 
                         image.push("${env.GIT_COMMIT}")
-                        image.push("latest")
+                        image.push('latest')
                     }
                 }
             }
