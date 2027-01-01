@@ -37,6 +37,8 @@ volumes:
     name: orderflow-jenkins-m2
   jenkins-pip-cache:
     name: orderflow-jenkins-pip-cache
+  jenkins-owasp-data:
+    name: orderflow-jenkins-owasp-data
 
 networks:
   jenkins-net:

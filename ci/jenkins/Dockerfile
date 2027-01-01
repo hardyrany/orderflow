@@ -2,7 +2,7 @@ FROM jenkins/jenkins:lts-jdk21
 
 USER root
 
-# Install dependence e Docker CLI
+# Install dependencies and Docker CLI
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -18,13 +18,12 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends docker-ce-cli && \
     rm -rf /var/lib/apt/lists/*
 
-# Docker Group in host
+# Docker group matching host socket GID
 ARG DOCKER_GID=1001
-
 RUN groupadd -f -g ${DOCKER_GID} docker && \
     usermod -aG docker jenkins
 
-# Prepare dir
+# Prepare writable directories
 ENV TMPDIR=/var/jenkins_home/tmp
 
 RUN mkdir -p \
