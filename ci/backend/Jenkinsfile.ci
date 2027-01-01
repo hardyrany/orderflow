@@ -23,12 +23,33 @@ pipeline {
         MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21'
         NVD_CREDENTIAL_ID = 'nvd-api-key'
         MAVEN_CACHE_VOLUME = 'jenkins-m2'
+        WORKSPACE_VOLUME = 'jenkins-workspace'
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Docker Preflight') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Checking Docker CLI..."
+                    docker --version
+
+                    echo "Checking Docker daemon..."
+                    docker info
+
+                    echo "Checking workspace..."
+                    test -w /workspace
+                    test -w /workspace@tmp
+
+                    echo "Docker preflight successful."
+                '''
             }
         }
 
@@ -63,21 +84,28 @@ pipeline {
 
                             stage("Build ${service}") {
                                 try {
-                                    sh """
-                                        docker run --rm \
-                                            --user 1000:1000 \
-                                            --group-add 1001 \
-                                            --mount type=volume,source=jenkins-workspace,target=/workspace \
-                                            --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
-                                            --workdir /workspace/${servicePath} \
-                                            --env HOME=/tmp \
-                                            --env NVD_API_KEY \
-                                            ${env.MAVEN_IMAGE} \
-                                            sh -c 'chmod +x mvnw && ./mvnw -Dmaven.repo.local=/tmp/.m2 clean verify'
-                                    """
-                                } catch (Exception e) {
+                                    sh(
+                                        label: "Maven build: ${service}",
+                                        script: """
+                                            set -eu
+
+                                            docker run --rm \
+                                                --user 1000:1000 \
+                                                --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
+                                                --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
+                                                --workdir /workspace/${servicePath} \
+                                                --env HOME=/tmp \
+                                                --env NVD_API_KEY \
+                                                ${env.MAVEN_IMAGE} \
+                                                sh -c 'chmod +x mvnw && ./mvnw -Dmaven.repo.local=/tmp/.m2 -DnvdApiKey="$NVD_API_KEY" clean verify'
+                                        """
+                                    )
+
+                                    echo "SUCCESS: ${service}"
+                                } catch (hudson.AbortException e) {
                                     echo "FAILED: ${service}"
-                                    echo "Error: ${e.getMessage()}"
+                                    echo "Exception: ${e.getMessage()}"
+
                                     failures.add(service)
                                 } finally {
                                     junit(
@@ -94,8 +122,10 @@ pipeline {
                         }
                     }
 
-                    if (failures) {
-                        error("Backend CI failed for: ${failures.join(', ')}")
+                    if (!failures.isEmpty()) {
+                        error(
+                            "Backend CI failed for: ${failures.join(', ')}"
+                        )
                     }
                 }
             }
@@ -106,9 +136,11 @@ pipeline {
         success {
             echo 'All backend services passed CI.'
         }
+
         failure {
-            echo 'Backend CI failed. Check the individual service stages.'
+            echo 'Backend CI failed. Check the individual stages.'
         }
+
         always {
             echo 'Backend CI execution finished.'
         }

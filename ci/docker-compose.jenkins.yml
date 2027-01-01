@@ -4,28 +4,41 @@ services:
       context: ./jenkins
       dockerfile: Dockerfile
       args:
-        DOCKER_GID: "1001"
+        DOCKER_GID: "${DOCKER_GID:-1001}"
+
     image: orderflow-jenkins:local
     container_name: orderflow-jenkins
+
     ports:
       - "18080:8080"
       - "50000:50000"
+
     volumes:
       - jenkins-data:/var/jenkins_home
       - jenkins-workspace:/workspace
+      - jenkins-workspace-tmp:/workspace@tmp
       - jenkins-m2:/var/jenkins_home/.m2
       - jenkins-pip-cache:/var/jenkins_home/.cache/pip
       - /var/run/docker.sock:/var/run/docker.sock
+
     networks:
       - jenkins-net
+
     restart: unless-stopped
 
 volumes:
   jenkins-data:
+    name: orderflow-jenkins-data
   jenkins-workspace:
+    name: orderflow-jenkins-workspace
+  jenkins-workspace-tmp:
+    name: orderflow-jenkins-workspace-tmp
   jenkins-m2:
+    name: orderflow-jenkins-m2
   jenkins-pip-cache:
+    name: orderflow-jenkins-pip-cache
 
 networks:
   jenkins-net:
+    name: orderflow-jenkins-net
     driver: bridge
