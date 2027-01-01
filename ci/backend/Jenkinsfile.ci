@@ -22,8 +22,8 @@ pipeline {
     environment {
         MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21'
         NVD_CREDENTIAL_ID = 'nvd-api-key'
-        MAVEN_CACHE_VOLUME = 'jenkins-m2'
-        WORKSPACE_VOLUME = 'jenkins-workspace'
+        MAVEN_CACHE_VOLUME = 'orderflow-jenkins-m2'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
     }
 
     stages {
@@ -95,6 +95,7 @@ pipeline {
                                                 --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
                                                 --workdir /workspace/${servicePath} \
                                                 --env HOME=/tmp \
+                                                --env MAVEN_CONFIG=/tmp/.m2 \
                                                 --env NVD_API_KEY \
                                                 ${env.MAVEN_IMAGE} \
                                                 sh -c 'chmod +x mvnw && ./mvnw -Dmaven.repo.local=/tmp/.m2 -DnvdApiKey="$NVD_API_KEY" clean verify'
