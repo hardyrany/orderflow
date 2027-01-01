@@ -1,5 +1,10 @@
 pipeline {
-    agent any
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
+    }
 
     triggers {
         cron('0 8 * * 1')
@@ -16,13 +21,31 @@ pipeline {
 
     environment {
         PYTHON_IMAGE = 'python:3.12-slim'
-        PIP_CACHE_VOLUME = 'jenkins-pip-cache'
+        PIP_CACHE_VOLUME = 'orderflow-jenkins-pip-cache'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Docker Preflight') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Checking Docker CLI..."
+                    docker --version
+
+                    echo "Checking workspace..."
+                    test -w /workspace
+                    test -w /workspace@tmp
+
+                    echo "Docker preflight successful."
+                '''
             }
         }
 
@@ -35,11 +58,14 @@ pipeline {
                         error("SKIP: pyproject.toml not found in ${servicePath}")
                     }
 
-                    stage('Install and test') {
-                        sh """
+                    sh(
+                        label: 'AI service tests',
+                        script: """
+                            set -eu
+
                             docker run --rm \
                                 --user 1000:1000 \
-                                --mount type=bind,source=${env.WORKSPACE},target=/workspace \
+                                --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
                                 --mount type=volume,source=${env.PIP_CACHE_VOLUME},target=/tmp/.cache/pip \
                                 --workdir /workspace/${servicePath} \
                                 --env HOME=/tmp \
@@ -47,7 +73,7 @@ pipeline {
                                 ${env.PYTHON_IMAGE} \
                                 sh -c 'python -m pip install --upgrade pip && pip install -e ".[dev]" && pytest -q'
                         """
-                    }
+                    )
 
                     junit(
                         testResults: "${servicePath}/junit.xml",

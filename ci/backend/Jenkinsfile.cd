@@ -1,8 +1,9 @@
 pipeline {
-    agent any
-
-    triggers {
-        branch 'main'
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
     }
 
     options {
@@ -18,16 +19,23 @@ pipeline {
         REGISTRY = 'ghcr.io'
         IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
         GHCR_CREDENTIAL_ID = 'ghcr-token'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
     }
 
     stages {
         stage('Checkout') {
+            when {
+                branch 'main'
+            }
             steps {
                 checkout scm
             }
         }
 
         stage('Build and push images') {
+            when {
+                branch 'main'
+            }
             steps {
                 script {
                     def services = [
@@ -59,7 +67,9 @@ pipeline {
                                     )
 
                                     image.push("${env.GIT_COMMIT}")
-                                    image.push("latest")
+                                    image.push('latest')
+
+                                    echo "SUCCESS: ${service}"
                                 } catch (Exception e) {
                                     echo "FAILED: ${service}"
                                     echo "Error: ${e.getMessage()}"
@@ -69,7 +79,7 @@ pipeline {
                         }
                     }
 
-                    if (failures) {
+                    if (!failures.isEmpty()) {
                         error("Backend CD failed for: ${failures.join(', ')}")
                     }
                 }
