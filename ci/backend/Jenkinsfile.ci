@@ -91,7 +91,10 @@ pipeline {
                                             set -eu
 
                                             docker run --rm \
+                                                --network host \
                                                 --user 1000:1000 \
+                                                --group-add 1001 \
+                                                --env DOCKER_HOST=tcp://127.0.0.1:2375 \
                                                 --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
                                                 --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
                                                 --mount type=volume,source=${env.OWASP_DATA_VOLUME},target=/tmp/.m2/repository/org/owasp/dependency-check-data \
