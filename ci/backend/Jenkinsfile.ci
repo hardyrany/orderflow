@@ -24,6 +24,7 @@ pipeline {
         NVD_CREDENTIAL_ID = 'nvd-api-key'
         MAVEN_CACHE_VOLUME = 'orderflow-jenkins-m2'
         WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
+        OWASP_DATA_VOLUME = 'orderflow-jenkins-owasp-data'
     }
 
     stages {
@@ -93,6 +94,7 @@ pipeline {
                                                 --user 1000:1000 \
                                                 --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
                                                 --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
+                                                --mount type=volume,source=${env.OWASP_DATA_VOLUME},target=/tmp/.m2/repository/org/owasp/dependency-check-data \
                                                 --workdir /workspace/${servicePath} \
                                                 --env HOME=/tmp \
                                                 --env MAVEN_CONFIG=/tmp/.m2 \
