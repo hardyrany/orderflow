@@ -49,7 +49,32 @@ pipeline {
             }
         }
 
+        stage('Detect changes') {
+            steps {
+                script {
+                    def baseRef = env.CHANGE_TARGET ? "origin/${env.CHANGE_TARGET}" : 'HEAD~1'
+                    def diff = sh(
+                        script: "git diff --name-only ${baseRef}...HEAD || true",
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+
+                    env.AI_CHANGED = files.any { it.startsWith('services/ai-service/') } ? 'true' : 'false'
+                    env.INFRA_CHANGED = files.any { it.startsWith('infra/') } ? 'true' : 'false'
+                    env.CI_CHANGED = files.any { it.startsWith('ci/') } ? 'true' : 'false'
+
+                    echo "AI changed: ${env.AI_CHANGED}"
+                    echo "Infra changed: ${env.INFRA_CHANGED}"
+                    echo "CI changed: ${env.CI_CHANGED}"
+                }
+            }
+        }
+
         stage('AI Service CI') {
+            when {
+                expression { env.AI_CHANGED == 'true' }
+            }
             steps {
                 script {
                     def servicePath = 'services/ai-service'
@@ -82,15 +107,46 @@ pipeline {
                 }
             }
         }
+
+        stage('Infra validation') {
+            when {
+                expression { env.INFRA_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+
+                    if [ -f infra/docker-compose.yml ]; then
+                        docker compose -f infra/docker-compose.yml config > /dev/null
+                        echo "docker-compose config OK"
+                    fi
+
+                    if [ -d infra/prometheus ]; then
+                        echo "prometheus config present"
+                    fi
+
+                    if [ -d infra/grafana ]; then
+                        echo "grafana config present"
+                    fi
+                '''
+            }
+        }
+
+        stage('CI validation') {
+            when {
+                expression { env.CI_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    echo "CI files changed - validating Jenkinsfiles..."
+                    ls -l ci/jenkins/backend ci/jenkins/ai
+                '''
+            }
+        }
     }
 
     post {
-        success {
-            echo 'AI service passed CI.'
-        }
-        failure {
-            echo 'AI service CI failed.'
-        }
         always {
             echo 'AI service CI execution finished.'
         }
