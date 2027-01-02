@@ -20,26 +20,9 @@ pipeline {
         IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
         GHCR_CREDENTIAL_ID = 'ghcr-token'
         WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
-        GITHUB_CHECK_NAME = 'jenkins/backend-cd'
     }
 
     stages {
-        stage('GitHub Notify Pending') {
-            when {
-                branch 'main'
-            }
-            steps {
-                publishChecks(
-                    name: env.GITHUB_CHECK_NAME,
-                    title: 'Backend CD',
-                    summary: 'Backend CD running',
-                    status: 'IN_PROGRESS',
-                    conclusion: 'NONE',
-                    detailsURL: env.BUILD_URL
-                )
-            }
-        }
-
         stage('Checkout') {
             when {
                 branch 'main'
@@ -49,13 +32,24 @@ pipeline {
             }
         }
 
-        stage('Build and push images') {
+        stage('Detect changes') {
             when {
                 branch 'main'
             }
             steps {
                 script {
-                    def services = [
+                    def diff = sh(
+                        script: 'git diff --name-only HEAD~1 HEAD || true',
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+                    def affected = files
+                        .findAll { it.startsWith('services/') }
+                        .collect { it.split('/')[1] }
+                        .unique()
+
+                    def allServices = [
                         'auth-service',
                         'customer-service',
                         'product-service',
@@ -64,6 +58,36 @@ pipeline {
                         'notification-service',
                         'api-gateway'
                     ]
+
+                    def globalChange = files.any {
+                        it.startsWith('ci/') || it == 'pom.xml'
+                    }
+
+                    if (globalChange) {
+                        env.SERVICES_TO_BUILD = allServices.join(',')
+                    } else {
+                        env.SERVICES_TO_BUILD = affected.join(',')
+                    }
+
+                    echo "Services to build: ${env.SERVICES_TO_BUILD ?: 'none'}"
+                }
+            }
+        }
+
+        stage('Build and push images') {
+            when {
+                branch 'main'
+            }
+            steps {
+                script {
+                    def services = env.SERVICES_TO_BUILD
+                        ? env.SERVICES_TO_BUILD.split(',')
+                        : []
+
+                    if (services.isEmpty()) {
+                        echo 'No services changed - skipping image build'
+                        return
+                    }
 
                     def failures = []
 
@@ -106,49 +130,11 @@ pipeline {
 
     post {
         success {
-            when {
-                branch 'main'
-            }
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CD',
-                summary: 'Backend CD passed',
-                status: 'COMPLETED',
-                conclusion: 'SUCCESS',
-                detailsURL: env.BUILD_URL
-            )
-            echo 'All backend images built and pushed.'
+            echo 'All affected backend images built and pushed.'
         }
-
         failure {
-            when {
-                branch 'main'
-            }
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CD',
-                summary: 'Backend CD failed',
-                status: 'COMPLETED',
-                conclusion: 'FAILURE',
-                detailsURL: env.BUILD_URL
-            )
             echo 'Backend CD failed. Check individual service stages.'
         }
-
-        aborted {
-            when {
-                branch 'main'
-            }
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CD',
-                summary: 'Backend CD aborted',
-                status: 'COMPLETED',
-                conclusion: 'CANCELED',
-                detailsURL: env.BUILD_URL
-            )
-        }
-
         always {
             echo 'Backend CD execution finished.'
         }

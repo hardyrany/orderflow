@@ -32,9 +32,31 @@ pipeline {
             }
         }
 
-        stage('Build and push ai-service image') {
+        stage('Detect changes') {
             when {
                 branch 'main'
+            }
+            steps {
+                script {
+                    def diff = sh(
+                        script: 'git diff --name-only HEAD~1 HEAD || true',
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+                    env.AI_CHANGED = files.any { it.startsWith('services/ai-service/') } ? 'true' : 'false'
+
+                    echo "AI changed: ${env.AI_CHANGED}"
+                }
+            }
+        }
+
+        stage('Build and push ai-service image') {
+            when {
+                allOf {
+                    branch 'main'
+                    expression { env.AI_CHANGED == 'true' }
+                }
             }
             steps {
                 script {
