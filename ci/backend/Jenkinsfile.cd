@@ -20,9 +20,26 @@ pipeline {
         IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
         GHCR_CREDENTIAL_ID = 'ghcr-token'
         WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
+        GITHUB_CHECK_NAME = 'jenkins/backend-cd'
     }
 
     stages {
+        stage('GitHub Notify Pending') {
+            when {
+                branch 'main'
+            }
+            steps {
+                publishChecks(
+                    name: env.GITHUB_CHECK_NAME,
+                    title: 'Backend CD',
+                    summary: 'Backend CD running',
+                    status: 'IN_PROGRESS',
+                    conclusion: 'NONE',
+                    detailsURL: env.BUILD_URL
+                )
+            }
+        }
+
         stage('Checkout') {
             when {
                 branch 'main'
@@ -89,11 +106,49 @@ pipeline {
 
     post {
         success {
+            when {
+                branch 'main'
+            }
+            publishChecks(
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CD',
+                summary: 'Backend CD passed',
+                status: 'COMPLETED',
+                conclusion: 'SUCCESS',
+                detailsURL: env.BUILD_URL
+            )
             echo 'All backend images built and pushed.'
         }
+
         failure {
+            when {
+                branch 'main'
+            }
+            publishChecks(
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CD',
+                summary: 'Backend CD failed',
+                status: 'COMPLETED',
+                conclusion: 'FAILURE',
+                detailsURL: env.BUILD_URL
+            )
             echo 'Backend CD failed. Check individual service stages.'
         }
+
+        aborted {
+            when {
+                branch 'main'
+            }
+            publishChecks(
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CD',
+                summary: 'Backend CD aborted',
+                status: 'COMPLETED',
+                conclusion: 'CANCELED',
+                detailsURL: env.BUILD_URL
+            )
+        }
+
         always {
             echo 'Backend CD execution finished.'
         }
