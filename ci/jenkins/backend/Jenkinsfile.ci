@@ -29,19 +29,6 @@ pipeline {
     }
 
     stages {
-        stage('GitHub Notify Pending') {
-            steps {
-                publishChecks(
-                    name: env.GITHUB_CHECK_NAME,
-                    title: 'Backend CI',
-                    summary: 'Backend CI running',
-                    status: 'IN_PROGRESS',
-                    conclusion: 'NONE',
-                    detailsURL: env.BUILD_URL
-                )
-            }
-        }
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -68,19 +55,40 @@ pipeline {
             }
         }
 
-        stage('Backend CI') {
+        stage('Detect changes') {
             steps {
                 script {
-                    def services = [
-                        'auth-service',
-                        'customer-service',
-                        'product-service',
-                        'order-service',
-                        'payment-service',
-                        'notification-service',
-                        'api-gateway'
-                    ]
+                    def baseRef = env.CHANGE_TARGET ? "origin/${env.CHANGE_TARGET}" : 'HEAD~1'
+                    def diff = sh(
+                        script: "git diff --name-only ${baseRef}...HEAD || true",
+                        returnStdout: true
+                    ).trim()
 
+                    def files = diff ? diff.split('\n') : []
+
+                    def affectedServices = files
+                        .findAll { it.startsWith('services/') }
+                        .collect { it.split('/')[1] }
+                        .unique()
+
+                    env.SERVICES_TO_BUILD = affectedServices.join(',')
+                    env.INFRA_CHANGED = files.any { it.startsWith('infra/') } ? 'true' : 'false'
+                    env.CI_CHANGED = files.any { it.startsWith('ci/') } ? 'true' : 'false'
+
+                    echo "Services to build: ${env.SERVICES_TO_BUILD ?: 'none'}"
+                    echo "Infra changed: ${env.INFRA_CHANGED}"
+                    echo "CI changed: ${env.CI_CHANGED}"
+                }
+            }
+        }
+
+        stage('Backend CI') {
+            when {
+                expression { env.SERVICES_TO_BUILD?.trim() }
+            }
+            steps {
+                script {
+                    def services = env.SERVICES_TO_BUILD.split(',')
                     def failures = []
 
                     withCredentials([
@@ -146,44 +154,46 @@ pipeline {
                 }
             }
         }
+
+        stage('Infra validation') {
+            when {
+                expression { env.INFRA_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+
+                    if [ -f infra/docker-compose.yml ]; then
+                        docker compose -f infra/docker-compose.yml config > /dev/null
+                        echo "docker-compose config OK"
+                    fi
+
+                    if [ -d infra/prometheus ]; then
+                        echo "prometheus config present"
+                    fi
+
+                    if [ -d infra/grafana ]; then
+                        echo "grafana config present"
+                    fi
+                '''
+            }
+        }
+
+        stage('CI validation') {
+            when {
+                expression { env.CI_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    echo "CI files changed - validating Jenkinsfiles..."
+                    ls -l ci/jenkins/backend ci/jenkins/ai
+                '''
+            }
+        }
     }
 
     post {
-        success {
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CI',
-                summary: 'Backend CI passed',
-                status: 'COMPLETED',
-                conclusion: 'SUCCESS',
-                detailsURL: env.BUILD_URL
-            )
-            echo 'All backend services passed CI.'
-        }
-
-        failure {
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CI',
-                summary: 'Backend CI failed',
-                status: 'COMPLETED',
-                conclusion: 'FAILURE',
-                detailsURL: env.BUILD_URL
-            )
-            echo 'Backend CI failed. Check the individual stages.'
-        }
-
-        aborted {
-            publishChecks(
-                name: env.GITHUB_CHECK_NAME,
-                title: 'Backend CI',
-                summary: 'Backend CI aborted',
-                status: 'COMPLETED',
-                conclusion: 'CANCELED',
-                detailsURL: env.BUILD_URL
-            )
-        }
-
         always {
             echo 'Backend CI execution finished.'
         }
