@@ -25,7 +25,6 @@ pipeline {
         MAVEN_CACHE_VOLUME = 'orderflow-jenkins-m2'
         WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
         OWASP_DATA_VOLUME = 'orderflow-jenkins-owasp-data'
-        GITHUB_CREDENTIAL_ID = 'github-token'
         GITHUB_CHECK_NAME = 'jenkins/backend-ci'
     }
 
@@ -33,11 +32,11 @@ pipeline {
         stage('GitHub Notify Pending') {
             steps {
                 publishChecks(
-                    credentialsId: env.GITHUB_CREDENTIAL_ID,
                     name: env.GITHUB_CHECK_NAME,
                     title: 'Backend CI',
                     summary: 'Backend CI running',
                     status: 'IN_PROGRESS',
+                    conclusion: 'NONE',
                     detailsURL: env.BUILD_URL
                 )
             }
@@ -152,7 +151,6 @@ pipeline {
     post {
         success {
             publishChecks(
-                credentialsId: env.GITHUB_CREDENTIAL_ID,
                 name: env.GITHUB_CHECK_NAME,
                 title: 'Backend CI',
                 summary: 'Backend CI passed',
@@ -165,7 +163,6 @@ pipeline {
 
         failure {
             publishChecks(
-                credentialsId: env.GITHUB_CREDENTIAL_ID,
                 name: env.GITHUB_CHECK_NAME,
                 title: 'Backend CI',
                 summary: 'Backend CI failed',
@@ -178,12 +175,11 @@ pipeline {
 
         aborted {
             publishChecks(
-                credentialsId: env.GITHUB_CREDENTIAL_ID,
                 name: env.GITHUB_CHECK_NAME,
                 title: 'Backend CI',
                 summary: 'Backend CI aborted',
                 status: 'COMPLETED',
-                conclusion: 'CANCELLED',
+                conclusion: 'CANCELED',
                 detailsURL: env.BUILD_URL
             )
         }
