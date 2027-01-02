@@ -1,0 +1,154 @@
+pipeline {
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
+    }
+
+    triggers {
+        cron('0 8 * * 1')
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(
+            numToKeepStr: '20'
+        ))
+    }
+
+    environment {
+        PYTHON_IMAGE = 'python:3.12-slim'
+        PIP_CACHE_VOLUME = 'orderflow-jenkins-pip-cache'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Docker Preflight') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Checking Docker CLI..."
+                    docker --version
+
+                    echo "Checking workspace..."
+                    test -w /workspace
+                    test -w /workspace@tmp
+
+                    echo "Docker preflight successful."
+                '''
+            }
+        }
+
+        stage('Detect changes') {
+            steps {
+                script {
+                    def baseRef = env.CHANGE_TARGET ? "origin/${env.CHANGE_TARGET}" : 'HEAD~1'
+                    def diff = sh(
+                        script: "git diff --name-only ${baseRef}...HEAD || true",
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+
+                    env.AI_CHANGED = files.any { it.startsWith('services/ai-service/') } ? 'true' : 'false'
+                    env.INFRA_CHANGED = files.any { it.startsWith('infra/') } ? 'true' : 'false'
+                    env.CI_CHANGED = files.any { it.startsWith('ci/') } ? 'true' : 'false'
+
+                    echo "AI changed: ${env.AI_CHANGED}"
+                    echo "Infra changed: ${env.INFRA_CHANGED}"
+                    echo "CI changed: ${env.CI_CHANGED}"
+                }
+            }
+        }
+
+        stage('AI Service CI') {
+            when {
+                expression { env.AI_CHANGED == 'true' }
+            }
+            steps {
+                script {
+                    def servicePath = 'services/ai-service'
+
+                    if (!fileExists("${servicePath}/pyproject.toml")) {
+                        error("SKIP: pyproject.toml not found in ${servicePath}")
+                    }
+
+                    sh(
+                        label: 'AI service tests',
+                        script: """
+                            set -eu
+
+                            docker run --rm \
+                                --user 1000:1000 \
+                                --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
+                                --mount type=volume,source=${env.PIP_CACHE_VOLUME},target=/tmp/.cache/pip \
+                                --workdir /workspace/${servicePath} \
+                                --env HOME=/tmp \
+                                --env PIP_CACHE_DIR=/tmp/.cache/pip \
+                                ${env.PYTHON_IMAGE} \
+                                sh -c 'python -m pip install --upgrade pip && pip install -e ".[dev]" && pytest -q'
+                        """
+                    )
+
+                    junit(
+                        testResults: "${servicePath}/junit.xml",
+                        allowEmptyResults: true
+                    )
+                }
+            }
+        }
+
+        stage('Infra validation') {
+            when {
+                expression { env.INFRA_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+
+                    if [ -f infra/docker-compose.yml ]; then
+                        docker compose -f infra/docker-compose.yml config > /dev/null
+                        echo "docker-compose config OK"
+                    fi
+
+                    if [ -d infra/prometheus ]; then
+                        echo "prometheus config present"
+                    fi
+
+                    if [ -d infra/grafana ]; then
+                        echo "grafana config present"
+                    fi
+                '''
+            }
+        }
+
+        stage('CI validation') {
+            when {
+                expression { env.CI_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    echo "CI files changed - validating Jenkinsfiles..."
+                    ls -l ci/jenkins/backend ci/jenkins/ai
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            echo 'AI service CI execution finished.'
+        }
+    }
+}

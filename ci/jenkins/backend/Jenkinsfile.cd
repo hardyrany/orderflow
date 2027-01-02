@@ -1,8 +1,9 @@
 pipeline {
-    agent any
-
-    triggers {
-        branch 'main'
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
     }
 
     options {
@@ -18,19 +19,37 @@ pipeline {
         REGISTRY = 'ghcr.io'
         IMAGE_PREFIX = 'ghcr.io/hardyrany/orderflow'
         GHCR_CREDENTIAL_ID = 'ghcr-token'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
     }
 
     stages {
         stage('Checkout') {
+            when {
+                branch 'main'
+            }
             steps {
                 checkout scm
             }
         }
 
-        stage('Build and push images') {
+        stage('Detect changes') {
+            when {
+                branch 'main'
+            }
             steps {
                 script {
-                    def services = [
+                    def diff = sh(
+                        script: 'git diff --name-only HEAD~1 HEAD || true',
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+                    def affected = files
+                        .findAll { it.startsWith('services/') }
+                        .collect { it.split('/')[1] }
+                        .unique()
+
+                    def allServices = [
                         'auth-service',
                         'customer-service',
                         'product-service',
@@ -39,6 +58,36 @@ pipeline {
                         'notification-service',
                         'api-gateway'
                     ]
+
+                    def globalChange = files.any {
+                        it.startsWith('ci/') || it == 'pom.xml'
+                    }
+
+                    if (globalChange) {
+                        env.SERVICES_TO_BUILD = allServices.join(',')
+                    } else {
+                        env.SERVICES_TO_BUILD = affected.join(',')
+                    }
+
+                    echo "Services to build: ${env.SERVICES_TO_BUILD ?: 'none'}"
+                }
+            }
+        }
+
+        stage('Build and push images') {
+            when {
+                branch 'main'
+            }
+            steps {
+                script {
+                    def services = env.SERVICES_TO_BUILD
+                        ? env.SERVICES_TO_BUILD.split(',')
+                        : []
+
+                    if (services.isEmpty()) {
+                        echo 'No services changed - skipping image build'
+                        return
+                    }
 
                     def failures = []
 
@@ -59,7 +108,9 @@ pipeline {
                                     )
 
                                     image.push("${env.GIT_COMMIT}")
-                                    image.push("latest")
+                                    image.push('latest')
+
+                                    echo "SUCCESS: ${service}"
                                 } catch (Exception e) {
                                     echo "FAILED: ${service}"
                                     echo "Error: ${e.getMessage()}"
@@ -69,7 +120,7 @@ pipeline {
                         }
                     }
 
-                    if (failures) {
+                    if (!failures.isEmpty()) {
                         error("Backend CD failed for: ${failures.join(', ')}")
                     }
                 }
@@ -79,7 +130,7 @@ pipeline {
 
     post {
         success {
-            echo 'All backend images built and pushed.'
+            echo 'All affected backend images built and pushed.'
         }
         failure {
             echo 'Backend CD failed. Check individual service stages.'

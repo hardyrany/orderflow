@@ -1,0 +1,201 @@
+pipeline {
+    agent {
+        node {
+            label 'built-in'
+            customWorkspace '/workspace'
+        }
+    }
+
+    triggers {
+        cron('0 8 * * 1')
+    }
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(
+            numToKeepStr: '20'
+        ))
+    }
+
+    environment {
+        MAVEN_IMAGE = 'maven:3.9-eclipse-temurin-21'
+        NVD_CREDENTIAL_ID = 'nvd-api-key'
+        MAVEN_CACHE_VOLUME = 'orderflow-jenkins-m2'
+        WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
+        OWASP_DATA_VOLUME = 'orderflow-jenkins-owasp-data'
+        GITHUB_CHECK_NAME = 'jenkins/backend-ci'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Docker Preflight') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Checking Docker CLI..."
+                    docker --version
+
+                    echo "Checking Docker daemon..."
+                    docker info
+
+                    echo "Checking workspace..."
+                    test -w /workspace
+                    test -w /workspace@tmp
+
+                    echo "Docker preflight successful."
+                '''
+            }
+        }
+
+        stage('Detect changes') {
+            steps {
+                script {
+                    def baseRef = env.CHANGE_TARGET ? "origin/${env.CHANGE_TARGET}" : 'HEAD~1'
+                    def diff = sh(
+                        script: "git diff --name-only ${baseRef}...HEAD || true",
+                        returnStdout: true
+                    ).trim()
+
+                    def files = diff ? diff.split('\n') : []
+
+                    def affectedServices = files
+                        .findAll { it.startsWith('services/') }
+                        .collect { it.split('/')[1] }
+                        .unique()
+
+                    env.SERVICES_TO_BUILD = affectedServices.join(',')
+                    env.INFRA_CHANGED = files.any { it.startsWith('infra/') } ? 'true' : 'false'
+                    env.CI_CHANGED = files.any { it.startsWith('ci/') } ? 'true' : 'false'
+
+                    echo "Services to build: ${env.SERVICES_TO_BUILD ?: 'none'}"
+                    echo "Infra changed: ${env.INFRA_CHANGED}"
+                    echo "CI changed: ${env.CI_CHANGED}"
+                }
+            }
+        }
+
+        stage('Backend CI') {
+            when {
+                expression { env.SERVICES_TO_BUILD?.trim() }
+            }
+            steps {
+                script {
+                    def services = env.SERVICES_TO_BUILD.split(',')
+                    def failures = []
+
+                    withCredentials([
+                        string(
+                            credentialsId: env.NVD_CREDENTIAL_ID,
+                            variable: 'NVD_API_KEY'
+                        )
+                    ]) {
+                        for (service in services) {
+                            def servicePath = "services/${service}"
+
+                            if (!fileExists("${servicePath}/pom.xml")) {
+                                echo "SKIP: ${service} - pom.xml not found"
+                                continue
+                            }
+
+                            stage("Build ${service}") {
+                                try {
+                                    sh(
+                                        label: "Maven build: ${service}",
+                                        script: """
+                                            set -eu
+
+                                            docker run --rm \
+                                                --network host \
+                                                --user 1000:1000 \
+                                                --group-add 1001 \
+                                                --env DOCKER_HOST=tcp://127.0.0.1:2375 \
+                                                --mount type=volume,source=${env.WORKSPACE_VOLUME},target=/workspace \
+                                                --mount type=volume,source=${env.MAVEN_CACHE_VOLUME},target=/tmp/.m2 \
+                                                --mount type=volume,source=${env.OWASP_DATA_VOLUME},target=/tmp/.m2/repository/org/owasp/dependency-check-data \
+                                                --workdir /workspace/${servicePath} \
+                                                --env HOME=/tmp \
+                                                --env MAVEN_CONFIG=/tmp/.m2 \
+                                                --env NVD_API_KEY \
+                                                ${env.MAVEN_IMAGE} \
+                                                sh -c 'chmod +x mvnw && ./mvnw -Dmaven.repo.local=/tmp/.m2 -DnvdApiKey="$NVD_API_KEY" clean verify'
+                                        """
+                                    )
+
+                                    echo "SUCCESS: ${service}"
+                                } catch (hudson.AbortException e) {
+                                    echo "FAILED: ${service}"
+                                    echo "Exception: ${e.getMessage()}"
+                                    failures.add(service)
+                                } finally {
+                                    junit(
+                                        testResults: "${servicePath}/target/surefire-reports/*.xml",
+                                        allowEmptyResults: true
+                                    )
+                                    archiveArtifacts(
+                                        artifacts: "${servicePath}/target/dependency-check-report.html",
+                                        allowEmptyArchive: true
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!failures.isEmpty()) {
+                        error("Backend CI failed for: ${failures.join(', ')}")
+                    }
+                }
+            }
+        }
+
+        stage('Infra validation') {
+            when {
+                expression { env.INFRA_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+
+                    if [ -f infra/docker-compose.yml ]; then
+                        docker compose -f infra/docker-compose.yml config > /dev/null
+                        echo "docker-compose config OK"
+                    fi
+
+                    if [ -d infra/prometheus ]; then
+                        echo "prometheus config present"
+                    fi
+
+                    if [ -d infra/grafana ]; then
+                        echo "grafana config present"
+                    fi
+                '''
+            }
+        }
+
+        stage('CI validation') {
+            when {
+                expression { env.CI_CHANGED == 'true' }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    echo "CI files changed - validating Jenkinsfiles..."
+                    ls -l ci/jenkins/backend ci/jenkins/ai
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            echo 'Backend CI execution finished.'
+        }
+    }
+}
