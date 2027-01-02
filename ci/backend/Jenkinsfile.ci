@@ -26,22 +26,19 @@ pipeline {
         WORKSPACE_VOLUME = 'orderflow-jenkins-workspace'
         OWASP_DATA_VOLUME = 'orderflow-jenkins-owasp-data'
         GITHUB_CREDENTIAL_ID = 'github-token'
-        GITHUB_ACCOUNT = 'hardyrany'
-        GITHUB_REPO = 'orderflow'
-        GITHUB_CONTEXT = 'jenkins/backend-ci'
+        GITHUB_CHECK_NAME = 'jenkins/backend-ci'
     }
 
     stages {
         stage('GitHub Notify Pending') {
             steps {
-                githubNotify(
+                publishChecks(
                     credentialsId: env.GITHUB_CREDENTIAL_ID,
-                    account: env.GITHUB_ACCOUNT,
-                    repo: env.GITHUB_REPO,
-                    sha: env.GIT_COMMIT,
-                    status: 'PENDING',
-                    context: env.GITHUB_CONTEXT,
-                    description: 'Backend CI running'
+                    name: env.GITHUB_CHECK_NAME,
+                    title: 'Backend CI',
+                    summary: 'Backend CI running',
+                    status: 'IN_PROGRESS',
+                    detailsURL: env.BUILD_URL
                 )
             }
         }
@@ -154,40 +151,40 @@ pipeline {
 
     post {
         success {
-            githubNotify(
+            publishChecks(
                 credentialsId: env.GITHUB_CREDENTIAL_ID,
-                account: env.GITHUB_ACCOUNT,
-                repo: env.GITHUB_REPO,
-                sha: env.GIT_COMMIT,
-                status: 'SUCCESS',
-                context: env.GITHUB_CONTEXT,
-                description: 'Backend CI passed'
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CI',
+                summary: 'Backend CI passed',
+                status: 'COMPLETED',
+                conclusion: 'SUCCESS',
+                detailsURL: env.BUILD_URL
             )
             echo 'All backend services passed CI.'
         }
 
         failure {
-            githubNotify(
+            publishChecks(
                 credentialsId: env.GITHUB_CREDENTIAL_ID,
-                account: env.GITHUB_ACCOUNT,
-                repo: env.GITHUB_REPO,
-                sha: env.GIT_COMMIT,
-                status: 'FAILURE',
-                context: env.GITHUB_CONTEXT,
-                description: 'Backend CI failed'
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CI',
+                summary: 'Backend CI failed',
+                status: 'COMPLETED',
+                conclusion: 'FAILURE',
+                detailsURL: env.BUILD_URL
             )
             echo 'Backend CI failed. Check the individual stages.'
         }
 
         aborted {
-            githubNotify(
+            publishChecks(
                 credentialsId: env.GITHUB_CREDENTIAL_ID,
-                account: env.GITHUB_ACCOUNT,
-                repo: env.GITHUB_REPO,
-                sha: env.GIT_COMMIT,
-                status: 'ERROR',
-                context: env.GITHUB_CONTEXT,
-                description: 'Backend CI aborted'
+                name: env.GITHUB_CHECK_NAME,
+                title: 'Backend CI',
+                summary: 'Backend CI aborted',
+                status: 'COMPLETED',
+                conclusion: 'CANCELLED',
+                detailsURL: env.BUILD_URL
             )
         }
 
